@@ -1,5 +1,7 @@
 [build]
   command = "npm run build"
+  # Override UI publish directory setting - plugin will handle actual deployment
+  publish = ".next"
 
 [build.environment]
   NODE_VERSION = "20"
