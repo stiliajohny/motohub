@@ -20,7 +20,6 @@ export default function MermaidViewer({ mermaidSource }: MermaidViewerProps) {
   const [ty, setTy] = useState(0)
   const [isDragging, setIsDragging] = useState(false)
   const [lastDist, setLastDist] = useState<number | null>(null)
-  const [isPinching, setIsPinching] = useState(false)
 
   const dragStateRef = useRef({
     startX: 0,
@@ -70,33 +69,24 @@ export default function MermaidViewer({ mermaidSource }: MermaidViewerProps) {
   }, [])
 
   /**
-   * Zoom at specific point - maintains the point under cursor stable
+   * Zoom at specific point
    */
   const zoomAt = useCallback(
     (clientX: number, clientY: number, zoomFactor: number) => {
-      if (!stageRef.current || !viewportRef.current) return
+      if (!stageRef.current) return
 
       const st = stageRef.current.getBoundingClientRect()
-      const vp = viewportRef.current.getBoundingClientRect()
-      
-      // Point in stage coordinates
-      const stageX = clientX - st.left
-      const stageY = clientY - st.top
-      
-      // Point in viewport coordinates (before transform)
-      const viewportX = stageX - tx
-      const viewportY = stageY - ty
-      
-      // Point in diagram coordinates (world space)
-      const worldX = viewportX / scale
-      const worldY = viewportY / scale
-      
-      // Calculate new scale
-      const newScale = Math.max(0.05, Math.min(scale * zoomFactor, 6))
-      
-      // Calculate new translation to keep world point at same screen position
-      const newTx = stageX - worldX * newScale
-      const newTy = stageY - worldY * newScale
+      const x = clientX - st.left
+      const y = clientY - st.top
+
+      const wx = (x - tx) / scale
+      const wy = (y - ty) / scale
+
+      const next = scale * zoomFactor
+      const newScale = Math.max(0.05, Math.min(next, 6))
+
+      const newTx = x - wx * newScale
+      const newTy = y - wy * newScale
 
       setScale(newScale)
       setTx(newTx)
@@ -124,7 +114,7 @@ export default function MermaidViewer({ mermaidSource }: MermaidViewerProps) {
     zoomAt(
       st.left + st.width / 2,
       st.top + st.height / 2,
-      1.15
+      1.2
     )
   }, [zoomAt])
 
@@ -137,7 +127,7 @@ export default function MermaidViewer({ mermaidSource }: MermaidViewerProps) {
     zoomAt(
       st.left + st.width / 2,
       st.top + st.height / 2,
-      1 / 1.15
+      0.83
     )
   }, [zoomAt])
 
@@ -167,15 +157,10 @@ export default function MermaidViewer({ mermaidSource }: MermaidViewerProps) {
     }
   }, [mermaidSource, fitToScreen])
 
-  // Pointer event handlers (for desktop mouse only - touch uses touch events)
+  // Pointer event handlers
   const handlePointerDown = useCallback(
     (e: React.PointerEvent) => {
-      // Only handle mouse events, not touch (touch uses touch events)
-      if (e.pointerType !== 'mouse') return
-      if (e.button !== 0) return
-      if (isPinching) return
-      
-      e.preventDefault()
+      if (e.pointerType === 'mouse' && e.button !== 0) return
       setIsDragging(true)
       dragStateRef.current = {
         startX: e.clientX,
@@ -188,26 +173,21 @@ export default function MermaidViewer({ mermaidSource }: MermaidViewerProps) {
         viewportRef.current.setPointerCapture(e.pointerId)
       }
     },
-    [tx, ty, isPinching]
+    [tx, ty]
   )
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent) => {
-      // Only handle mouse events
-      if (e.pointerType !== 'mouse') return
-      if (!isDragging || isPinching) return
-      e.preventDefault()
+      if (!isDragging) return
       const dx = e.clientX - dragStateRef.current.startX
       const dy = e.clientY - dragStateRef.current.startY
       setTx(dragStateRef.current.startTx + dx)
       setTy(dragStateRef.current.startTy + dy)
     },
-    [isDragging, isPinching]
+    [isDragging]
   )
 
   const handlePointerUp = useCallback((e: React.PointerEvent) => {
-    // Only handle mouse events
-    if (e.pointerType !== 'mouse') return
     setIsDragging(false)
     if (viewportRef.current) {
       viewportRef.current.classList.remove('dragging')
@@ -217,116 +197,42 @@ export default function MermaidViewer({ mermaidSource }: MermaidViewerProps) {
     }
   }, [])
 
-  // Wheel zoom handler - smoother zoom with better control
+  // Wheel zoom handler
   const handleWheel = useCallback(
     (e: React.WheelEvent) => {
       e.preventDefault()
-      // Use exponential zoom for smoother experience
-      // Negative deltaY = scroll up = zoom in
-      // Positive deltaY = scroll down = zoom out
-      const zoomSpeed = 0.001
-      const zoomFactor = Math.exp(-e.deltaY * zoomSpeed)
+      const zoomFactor = e.deltaY < 0 ? 1.12 : 0.89
       zoomAt(e.clientX, e.clientY, zoomFactor)
     },
     [zoomAt]
   )
 
-  // Touch handlers for mobile - simplified and more reliable
-  const dist = useCallback((t1: Touch, t2: Touch) => {
+  // Touch pinch zoom handlers
+  const dist = useCallback((t1: React.Touch, t2: React.Touch) => {
     const dx = t1.clientX - t2.clientX
     const dy = t1.clientY - t2.clientY
     return Math.hypot(dx, dy)
   }, [])
 
-  const touchStateRef = useRef({
-    isActive: false,
-    isPinching: false,
-    startX: 0,
-    startY: 0,
-    startTx: 0,
-    startTy: 0,
-    lastDist: null as number | null,
-  })
-
-  const handleTouchStart = useCallback(
-    (e: React.TouchEvent) => {
-      if (e.touches.length === 2) {
-        // Two finger pinch
-        e.preventDefault()
-        touchStateRef.current.isPinching = true
-        touchStateRef.current.isActive = true
-        setIsPinching(true)
-        setIsDragging(false)
-        const d = dist(e.touches[0], e.touches[1])
-        touchStateRef.current.lastDist = d
-        setLastDist(d)
-      } else if (e.touches.length === 1) {
-        // Single finger drag
-        e.preventDefault()
-        const touch = e.touches[0]
-        touchStateRef.current.isActive = true
-        touchStateRef.current.isPinching = false
-        touchStateRef.current.startX = touch.clientX
-        touchStateRef.current.startY = touch.clientY
-        touchStateRef.current.startTx = tx
-        touchStateRef.current.startTy = ty
-        setIsDragging(true)
-        setIsPinching(false)
-        if (viewportRef.current) {
-          viewportRef.current.classList.add('dragging')
-        }
-      }
-    },
-    [dist, tx, ty]
-  )
-
   const handleTouchMove = useCallback(
     (e: React.TouchEvent) => {
-      if (!touchStateRef.current.isActive) return
-
       if (e.touches.length === 2) {
-        // Pinch zoom
         e.preventDefault()
-        touchStateRef.current.isPinching = true
-        setIsPinching(true)
-        setIsDragging(false)
         const d = dist(e.touches[0], e.touches[1])
         const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2
         const cy = (e.touches[0].clientY + e.touches[1].clientY) / 2
-        if (touchStateRef.current.lastDist !== null && touchStateRef.current.lastDist > 0) {
-          const factor = d / touchStateRef.current.lastDist
+        if (lastDist !== null) {
+          const factor = d / lastDist
           zoomAt(cx, cy, factor)
         }
-        touchStateRef.current.lastDist = d
         setLastDist(d)
-      } else if (e.touches.length === 1 && !touchStateRef.current.isPinching) {
-        // Single touch drag
-        e.preventDefault()
-        const touch = e.touches[0]
-        const dx = touch.clientX - touchStateRef.current.startX
-        const dy = touch.clientY - touchStateRef.current.startY
-        setTx(touchStateRef.current.startTx + dx)
-        setTy(touchStateRef.current.startTy + dy)
       }
     },
-    [dist, zoomAt]
+    [dist, lastDist, zoomAt]
   )
 
-  const handleTouchEnd = useCallback((e: React.TouchEvent) => {
-    touchStateRef.current.isActive = false
-    touchStateRef.current.isPinching = false
-    
-    if (e.touches.length < 2) {
-      touchStateRef.current.lastDist = null
-      setLastDist(null)
-      setIsPinching(false)
-    }
-    if (e.touches.length === 0) {
-      setIsDragging(false)
-      if (viewportRef.current) {
-        viewportRef.current.classList.remove('dragging')
-      }
-    }
+  const handleTouchEnd = useCallback(() => {
+    setLastDist(null)
   }, [])
 
   // Apply transform when scale/position changes
@@ -377,7 +283,6 @@ export default function MermaidViewer({ mermaidSource }: MermaidViewerProps) {
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
           onWheel={handleWheel}
-          onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
           onTouchCancel={handleTouchEnd}
