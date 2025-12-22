@@ -257,17 +257,41 @@ export default function MermaidViewer({ mermaidSource }: MermaidViewerProps) {
   return (
     <>
       <header>
-        <button type="button" onClick={fitToScreen}>
-          Fit
+        <button 
+          type="button" 
+          onClick={fitToScreen}
+          aria-label="Fit diagram to screen"
+          title="Fit to screen"
+        >
+          <span className="button-icon">⊞</span>
+          <span className="button-text">Fit</span>
         </button>
-        <button type="button" onClick={zoomIn}>
-          Zoom In
+        <button 
+          type="button" 
+          onClick={zoomIn}
+          aria-label="Zoom in"
+          title="Zoom in"
+        >
+          <span className="button-icon">+</span>
+          <span className="button-text">Zoom In</span>
         </button>
-        <button type="button" onClick={zoomOut}>
-          Zoom Out
+        <button 
+          type="button" 
+          onClick={zoomOut}
+          aria-label="Zoom out"
+          title="Zoom out"
+        >
+          <span className="button-icon">−</span>
+          <span className="button-text">Zoom Out</span>
         </button>
-        <button type="button" onClick={resetView}>
-          Reset
+        <button 
+          type="button" 
+          onClick={resetView}
+          aria-label="Reset view"
+          title="Reset view"
+        >
+          <span className="button-icon">↺</span>
+          <span className="button-text">Reset</span>
         </button>
         <div className="hint">
           Drag to pan. Mouse wheel to zoom. Touch pinch to zoom.
@@ -286,6 +310,8 @@ export default function MermaidViewer({ mermaidSource }: MermaidViewerProps) {
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
           onTouchCancel={handleTouchEnd}
+          role="img"
+          aria-label="Interactive diagram viewer"
         >
           <div ref={diagramRef} className="diagram" />
         </div>
