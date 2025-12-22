@@ -343,11 +343,24 @@ button:focus-visible {
     var(--background);
   touch-action: none;
   -webkit-overflow-scrolling: touch;
+  /* Prevent pull-to-refresh */
+  overscroll-behavior: none;
+  /* Prevent iOS rubber band effect */
+  -webkit-overflow-scrolling: auto;
 }
 
 @media (max-width: 640px) {
   .stage {
     height: calc(100vh - 120px);
+    /* Additional mobile-specific touch handling */
+    -ms-touch-action: none;
+    touch-action: none;
+  }
+  
+  .viewport {
+    /* Ensure touch events are captured properly */
+    -ms-touch-action: none;
+    touch-action: none;
   }
 }
 
@@ -361,10 +374,28 @@ button:focus-visible {
   touch-action: none;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
+  /* Prevent text selection and context menu on long press */
+  -webkit-user-drag: none;
+  -khtml-user-drag: none;
+  -moz-user-drag: none;
+  -o-user-drag: none;
+  user-drag: none;
+  /* Prevent pull-to-refresh on mobile */
+  overscroll-behavior: none;
+  /* Smooth transform for better performance */
+  will-change: transform;
+  /* Prevent iOS rubber band scrolling */
+  -webkit-overflow-scrolling: auto;
 }
 
 .viewport.dragging {
   cursor: grabbing;
+  /* Disable pointer events on children while dragging for better performance */
+  pointer-events: none;
+}
+
+.viewport.dragging > * {
+  pointer-events: none;
 }
 
 .diagram {
@@ -416,6 +447,17 @@ button:focus-visible {
   stroke-dasharray: 0;
   stroke: white !important;
   stroke-width: 3px !important;
+}
+
+/* Prevent image dragging on mobile */
+.diagram img,
+.diagram svg {
+  -webkit-user-drag: none;
+  -khtml-user-drag: none;
+  -moz-user-drag: none;
+  -o-user-drag: none;
+  user-drag: none;
+  pointer-events: none;
 }
 
 /* Make node borders white (but keep connecting lines thicker) */

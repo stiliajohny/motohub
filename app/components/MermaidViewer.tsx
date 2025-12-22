@@ -20,12 +20,18 @@ export default function MermaidViewer({ mermaidSource }: MermaidViewerProps) {
   const [ty, setTy] = useState(0)
   const [isDragging, setIsDragging] = useState(false)
   const [lastDist, setLastDist] = useState<number | null>(null)
+  const [touchMode, setTouchMode] = useState<'none' | 'pan' | 'pinch'>('none')
 
   const dragStateRef = useRef({
     startX: 0,
     startY: 0,
     startTx: 0,
     startTy: 0,
+  })
+
+  const touchStateRef = useRef({
+    initialTouches: [] as Touch[],
+    lastTouchTime: 0,
   })
 
   /**
@@ -157,20 +163,135 @@ export default function MermaidViewer({ mermaidSource }: MermaidViewerProps) {
     }
   }, [mermaidSource, fitToScreen])
 
-  // Pointer event handlers
-  const handlePointerDown = useCallback(
-    (e: React.PointerEvent) => {
-      if (e.pointerType === 'mouse' && e.button !== 0) return
-      setIsDragging(true)
+  /**
+   * Calculate distance between two touches
+   */
+  const dist = useCallback((t1: Touch, t2: Touch) => {
+    const dx = t1.clientX - t2.clientX
+    const dy = t1.clientY - t2.clientY
+    return Math.hypot(dx, dy)
+  }, [])
+
+  /**
+   * Handle touch start - determine if it's pan or pinch
+   */
+  const handleTouchStart = useCallback(
+    (e: React.TouchEvent) => {
+      if (e.touches.length === 1) {
+        // Single touch - prepare for pan
+        e.preventDefault()
+        setTouchMode('pan')
+        const touch = e.touches[0]
+        dragStateRef.current = {
+          startX: touch.clientX,
+          startY: touch.clientY,
+          startTx: tx,
+          startTy: ty,
+        }
+        setIsDragging(true)
+        touchStateRef.current.initialTouches = [touch]
+        touchStateRef.current.lastTouchTime = Date.now()
+        if (viewportRef.current) {
+          viewportRef.current.classList.add('dragging')
+        }
+      } else if (e.touches.length === 2) {
+        // Two touches - prepare for pinch
+        e.preventDefault()
+        setTouchMode('pinch')
+        setIsDragging(false)
+        const d = dist(e.touches[0], e.touches[1])
+        setLastDist(d)
+        touchStateRef.current.initialTouches = Array.from(e.touches)
+      }
+    },
+    [tx, ty, dist]
+  )
+
+  /**
+   * Handle touch move - pan or pinch based on touch count
+   */
+  const handleTouchMove = useCallback(
+    (e: React.TouchEvent) => {
+      if (e.touches.length === 1 && touchMode === 'pan') {
+        // Single touch pan
+        e.preventDefault()
+        const touch = e.touches[0]
+        const dx = touch.clientX - dragStateRef.current.startX
+        const dy = touch.clientY - dragStateRef.current.startY
+        setTx(dragStateRef.current.startTx + dx)
+        setTy(dragStateRef.current.startTy + dy)
+      } else if (e.touches.length === 2 && touchMode === 'pinch') {
+        // Two touch pinch zoom
+        e.preventDefault()
+        const d = dist(e.touches[0], e.touches[1])
+        const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2
+        const cy = (e.touches[0].clientY + e.touches[1].clientY) / 2
+        if (lastDist !== null && lastDist > 0) {
+          const factor = d / lastDist
+          zoomAt(cx, cy, factor)
+        }
+        setLastDist(d)
+      }
+    },
+    [touchMode, dist, lastDist, zoomAt]
+  )
+
+  /**
+   * Handle touch end - reset state
+   */
+  const handleTouchEnd = useCallback((e: React.TouchEvent) => {
+    if (e.touches.length === 0) {
+      // All touches ended
+      setIsDragging(false)
+      setTouchMode('none')
+      setLastDist(null)
+      if (viewportRef.current) {
+        viewportRef.current.classList.remove('dragging')
+      }
+    } else if (e.touches.length === 1 && touchMode === 'pinch') {
+      // Switched from pinch to pan
+      setTouchMode('pan')
+      setLastDist(null)
+      const touch = e.touches[0]
       dragStateRef.current = {
-        startX: e.clientX,
-        startY: e.clientY,
+        startX: touch.clientX,
+        startY: touch.clientY,
         startTx: tx,
         startTy: ty,
       }
-      if (viewportRef.current) {
-        viewportRef.current.classList.add('dragging')
-        viewportRef.current.setPointerCapture(e.pointerId)
+      setIsDragging(true)
+    }
+  }, [touchMode, tx, ty])
+
+  /**
+   * Handle touch cancel - reset state
+   */
+  const handleTouchCancel = useCallback(() => {
+    setIsDragging(false)
+    setTouchMode('none')
+    setLastDist(null)
+    if (viewportRef.current) {
+      viewportRef.current.classList.remove('dragging')
+    }
+  }, [])
+
+  // Pointer event handlers (for mouse and better touch support)
+  const handlePointerDown = useCallback(
+    (e: React.PointerEvent) => {
+      // Only handle mouse events, let touch events be handled by touch handlers
+      if (e.pointerType === 'mouse') {
+        if (e.button !== 0) return
+        setIsDragging(true)
+        dragStateRef.current = {
+          startX: e.clientX,
+          startY: e.clientY,
+          startTx: tx,
+          startTy: ty,
+        }
+        if (viewportRef.current) {
+          viewportRef.current.classList.add('dragging')
+          viewportRef.current.setPointerCapture(e.pointerId)
+        }
       }
     },
     [tx, ty]
@@ -178,22 +299,26 @@ export default function MermaidViewer({ mermaidSource }: MermaidViewerProps) {
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent) => {
-      if (!isDragging) return
-      const dx = e.clientX - dragStateRef.current.startX
-      const dy = e.clientY - dragStateRef.current.startY
-      setTx(dragStateRef.current.startTx + dx)
-      setTy(dragStateRef.current.startTy + dy)
+      // Only handle mouse events
+      if (e.pointerType === 'mouse' && isDragging) {
+        const dx = e.clientX - dragStateRef.current.startX
+        const dy = e.clientY - dragStateRef.current.startY
+        setTx(dragStateRef.current.startTx + dx)
+        setTy(dragStateRef.current.startTy + dy)
+      }
     },
     [isDragging]
   )
 
   const handlePointerUp = useCallback((e: React.PointerEvent) => {
-    setIsDragging(false)
-    if (viewportRef.current) {
-      viewportRef.current.classList.remove('dragging')
-      try {
-        viewportRef.current.releasePointerCapture(e.pointerId)
-      } catch {}
+    if (e.pointerType === 'mouse') {
+      setIsDragging(false)
+      if (viewportRef.current) {
+        viewportRef.current.classList.remove('dragging')
+        try {
+          viewportRef.current.releasePointerCapture(e.pointerId)
+        } catch {}
+      }
     }
   }, [])
 
@@ -207,33 +332,6 @@ export default function MermaidViewer({ mermaidSource }: MermaidViewerProps) {
     [zoomAt]
   )
 
-  // Touch pinch zoom handlers
-  const dist = useCallback((t1: React.Touch, t2: React.Touch) => {
-    const dx = t1.clientX - t2.clientX
-    const dy = t1.clientY - t2.clientY
-    return Math.hypot(dx, dy)
-  }, [])
-
-  const handleTouchMove = useCallback(
-    (e: React.TouchEvent) => {
-      if (e.touches.length === 2) {
-        e.preventDefault()
-        const d = dist(e.touches[0], e.touches[1])
-        const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2
-        const cy = (e.touches[0].clientY + e.touches[1].clientY) / 2
-        if (lastDist !== null) {
-          const factor = d / lastDist
-          zoomAt(cx, cy, factor)
-        }
-        setLastDist(d)
-      }
-    },
-    [dist, lastDist, zoomAt]
-  )
-
-  const handleTouchEnd = useCallback(() => {
-    setLastDist(null)
-  }, [])
 
   // Apply transform when scale/position changes
   useEffect(() => {
@@ -253,6 +351,36 @@ export default function MermaidViewer({ mermaidSource }: MermaidViewerProps) {
     window.addEventListener('resize', handleResize)
     return () => window.removeEventListener('resize', handleResize)
   }, [fitToScreen])
+
+  // Prevent default touch behaviors on the viewport
+  useEffect(() => {
+    const viewport = viewportRef.current
+    if (!viewport) return
+
+    const preventDefaults = (e: TouchEvent) => {
+      if (e.touches.length > 1) {
+        e.preventDefault()
+      }
+    }
+
+    const preventGesture = (e: Event) => {
+      e.preventDefault()
+    }
+
+    viewport.addEventListener('touchstart', preventDefaults, { passive: false })
+    viewport.addEventListener('touchmove', preventDefaults, { passive: false })
+    viewport.addEventListener('gesturestart', preventGesture)
+    viewport.addEventListener('gesturechange', preventGesture)
+    viewport.addEventListener('gestureend', preventGesture)
+
+    return () => {
+      viewport.removeEventListener('touchstart', preventDefaults)
+      viewport.removeEventListener('touchmove', preventDefaults)
+      viewport.removeEventListener('gesturestart', preventGesture)
+      viewport.removeEventListener('gesturechange', preventGesture)
+      viewport.removeEventListener('gestureend', preventGesture)
+    }
+  }, [])
 
   return (
     <>
@@ -307,9 +435,10 @@ export default function MermaidViewer({ mermaidSource }: MermaidViewerProps) {
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
           onWheel={handleWheel}
+          onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
-          onTouchCancel={handleTouchEnd}
+          onTouchCancel={handleTouchCancel}
           role="img"
           aria-label="Interactive diagram viewer"
         >
