@@ -72,6 +72,32 @@ body {
   filter: drop-shadow(0 0 20px rgba(220, 38, 38, 0.3));
 }
 
+.splash-fact {
+  max-width: 400px;
+  padding: 0 1rem;
+  text-align: center;
+  animation: fadeInUp 0.6s ease-out 0.3s both;
+}
+
+.splash-fact-text {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+  font-style: italic;
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .splash-loader {
   width: 200px;
   height: 4px;
@@ -121,6 +147,15 @@ body {
   .splash-logo-wrapper {
     width: 150px;
     height: 150px;
+  }
+  
+  .splash-fact {
+    max-width: 280px;
+    padding: 0 0.75rem;
+  }
+  
+  .splash-fact-text {
+    font-size: 12px;
   }
   
   .splash-loader {

@@ -10,10 +10,39 @@ interface SplashScreenProps {
 /**
  * Splash screen component with logo animation
  * Displays logo with fade-in animation and auto-dismisses
+ * Shows a random motorbike fact during splash
  */
 export default function SplashScreen({ onComplete }: SplashScreenProps) {
   const [isVisible, setIsVisible] = useState(true)
   const [isAnimating, setIsAnimating] = useState(false)
+  const [randomFact, setRandomFact] = useState<string>('')
+
+  useEffect(() => {
+    /**
+     * Load and display a random motorbike fact
+     */
+    const loadRandomFact = async () => {
+      try {
+        const response = await fetch('/motorbike-facts.md')
+        if (!response.ok) return
+        
+        const text = await response.text()
+        const facts = text
+          .split('\n')
+          .map(line => line.trim())
+          .filter(line => line.length > 0)
+        
+        if (facts.length > 0) {
+          const randomIndex = Math.floor(Math.random() * facts.length)
+          setRandomFact(facts[randomIndex])
+        }
+      } catch (error) {
+        console.error('Error loading motorbike facts:', error)
+      }
+    }
+
+    loadRandomFact()
+  }, [])
 
   useEffect(() => {
     // Start fade-out animation after 2 seconds
@@ -54,6 +83,11 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
             unoptimized
           />
         </div>
+        {randomFact && (
+          <div className="splash-fact">
+            <p className="splash-fact-text">{randomFact}</p>
+          </div>
+        )}
         <div className="splash-loader" aria-hidden="true">
           <div className="splash-loader-bar" />
         </div>
